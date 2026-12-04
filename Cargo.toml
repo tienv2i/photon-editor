@@ -1,0 +1,104 @@
+[workspace]
+resolver = "2"
+members = [
+    # L1: photon-framework (deep domain-agnostic & GUI-free infrastructure)
+    "crates/framework/fw-protocol",
+    "crates/framework/fw-storage",
+    "crates/framework/fw-runtime",
+    "crates/framework/fw-observe",
+    "crates/framework/fw-ipc",
+    "crates/framework/fw-cli",
+    "crates/framework/fw-mcp",
+    "crates/framework/fw-shell",
+    "crates/framework/fw-automation",
+    # L2: shared components (non-GUI & direct toolkit helpers)
+    "crates/components/comp-image",
+    "crates/components/comp-dir-scan",
+    "crates/components/comp-open",
+    "crates/components/comp-egui-viewport",
+    "crates/components/comp-egui-kit",
+    # L3: Photon Editor (shared engine/host/CLI/canvas + Patchy-style v2 GUI)
+    "crates/apps/image-editor/protocol",
+    "crates/apps/image-editor/core",
+    "crates/apps/image-editor/host",
+    "crates/apps/image-editor/headless",
+    "crates/apps/image-editor/cli",
+    "crates/apps/image-editor/canvas",
+    "crates/apps/photon-editor-v2/gui",
+]
+default-members = [
+    "crates/framework/fw-mcp",
+    "crates/apps/photon-editor-v2/gui",
+    "crates/apps/image-editor/cli",
+    "crates/apps/image-editor/headless",
+]
+
+[workspace.package]
+version = "1.0.0-beta.1"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.95"
+
+[workspace.dependencies]
+# L1: photon-framework (in-repo, kept cleanly separated)
+fw-protocol = { path = "crates/framework/fw-protocol" }
+fw-storage = { path = "crates/framework/fw-storage" }
+fw-runtime = { path = "crates/framework/fw-runtime" }
+fw-observe = { path = "crates/framework/fw-observe", default-features = false }
+fw-ipc = { path = "crates/framework/fw-ipc", default-features = false }
+fw-cli = { path = "crates/framework/fw-cli" }
+fw-shell = { path = "crates/framework/fw-shell" }
+fw-automation = { path = "crates/framework/fw-automation" }
+
+# L2: shared components (in-repo, kept cleanly separated)
+comp-image = { path = "crates/components/comp-image" }
+comp-dir-scan = { path = "crates/components/comp-dir-scan" }
+comp-open = { path = "crates/components/comp-open" }
+comp-egui-viewport = { path = "crates/components/comp-egui-viewport" }
+comp-egui-kit = { path = "crates/components/comp-egui-kit" }
+
+# L3: Photon Editor engine & v2 GUI packages
+editor-protocol = { path = "crates/apps/image-editor/protocol" }
+editor-canvas = { path = "crates/apps/image-editor/canvas" }
+editor-core = { path = "crates/apps/image-editor/core" }
+editor-host = { path = "crates/apps/image-editor/host" }
+
+# Direct third-party dependencies (opt-in per crate across L1/L2/L3)
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
+clap = { version = "4", features = ["derive", "env"] }
+eframe = { version = "0.37.0", default-features = false, features = ["clipboard", "glow", "wayland", "x11"] }
+egui = { version = "0.37.0", default-features = false }
+egui_system_font_provider = "0.37.0"
+flate2 = "1"
+fontique = { version = "0.11.1", default-features = false, features = ["system", "fontconfig-dlopen"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "tga", "pnm", "qoi", "hdr", "exr", "ff", "dds"] }
+jxl-oxide = "0.12"
+libc = "0.2"
+png = "0.17.16"
+psd = "0.3"
+raw-window-handle = { version = "0.6", default-features = false, features = ["std"] }
+rayon = "1.12"
+regex-automata = "0.4"
+resvg = "0.45"
+rfd = "0.18"
+rhai = { version = "1", default-features = false, features = ["std", "sync", "serde"] }
+roxmltree = "0.20.0"
+schemars = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "io-std", "time", "signal", "fs"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+ttf-parser = "0.25.1"
+usvg = "0.45"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", default-features = false, features = ["client", "staging"] }
+xmlwriter = "0.1.0"
+zip = { version = "2.6.1", default-features = false, features = ["flate2", "deflate-flate2"] }
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+split-debuginfo = "unpacked"

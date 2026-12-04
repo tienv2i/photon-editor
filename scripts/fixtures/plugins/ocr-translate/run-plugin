@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Deterministic OCR/Translate fixture plugin for Photon plugin-engine tests.
+
+Handles both generalized `invoke_action` requests and legacy `run` requests cleanly.
+Reads NDJSON requests on stdin and writes NDJSON events on stdout.
+No network, no model files, no third-party dependencies.
+
+Environment:
+    PHOTON_FIXTURE_DELAY_MS   Delay between progress events (default 0).
+    PHOTON_FIXTURE_FAIL       If set to "1", emit an error instead of a result.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+
+SCHEMA_VERSION = 1
+DEFAULT_SOURCE_TEXT = "Fixture OCR text"
+DEFAULT_TRANSLATION = "Fixture translation"
+
+
+def emit(payload: dict) -> None:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def delay() -> None:
+    ms = int(os.environ.get("PHOTON_FIXTURE_DELAY_MS", "0") or "0")
+    if ms > 0:
+        time.sleep(ms / 1000.0)
+
+
+def resolve_operation(mode_param: str | None, fallback_op: str | None) -> str:
+    if mode_param == "ocr":
+        return "ocr"
+    if mode_param == "translate":
+        return "ocr_translate"
+    if fallback_op in ("ocr", "translate", "ocr_translate"):
+        return fallback_op
+    return "ocr_translate"
+
+
+def execute_region_pipeline(
+    job_id: str,
+    operation: str,
+    geometry: dict | None,
+    params: dict,
+    *,
+    as_action_result: bool,
+) -> None:
+    source = (geometry or {}).get("source") or {}
+    rect = {
+        "x": float(source.get("x", 0.0)),
+        "y": float(source.get("y", 0.0)),
+        "width": float(source.get("width", 1.0)),
+        "height": float(source.get("height", 1.0)),
+    }
+    source_lang = params.get("source_language") or "en"
+    if source_lang == "auto":
+        source_lang = "en"
+    target_lang = params.get("target_language") or "vi"
+
+    emit(
+        {
+            "type": "progress",
+            "schema_version": SCHEMA_VERSION,
+            "job_id": job_id,
+            "progress": {"percent": 10.0, "stage": "preparing", "message": "Preparing snapshot"},
+        }
+    )
+    delay()
+
+    if os.environ.get("PHOTON_FIXTURE_FAIL") == "1":
+        emit(
+            {
+                "type": "error",
+                "schema_version": SCHEMA_VERSION,
+                "job_id": job_id,
+                "code": "fixture_failure",
+                "message": "Fixture failure requested by PHOTON_FIXTURE_FAIL=1",
+            }
+        )
+        return
+
+    emit(
+        {
+            "type": "progress",
+            "schema_version": SCHEMA_VERSION,
+            "job_id": job_id,
+            "progress": {"percent": 55.0, "stage": "recognizing", "message": "Recognizing text"},
+        }
+    )
+    delay()
+
+    blocks = []
+    translations = []
+    if operation in ("ocr", "ocr_translate"):
+        blocks.append(
+            {
+                "rect": rect,
+                "text": DEFAULT_SOURCE_TEXT,
+                "confidence": 0.99,
+                "language": source_lang,
+            }
+        )
+    if operation in ("translate", "ocr_translate"):
+        translations.append(
+            {
+                "block_index": 0,
+                "source_text": DEFAULT_SOURCE_TEXT,
+                "translated_text": DEFAULT_TRANSLATION,
+                "source_language": source_lang,
+                "target_language": target_lang,
+            }
+        )
+
+    emit(
+        {
+            "type": "progress",
+            "schema_version": SCHEMA_VERSION,
+            "job_id": job_id,
+            "progress": {"percent": 90.0, "stage": "finalizing", "message": "Finalizing result"},
+        }
+    )
+    delay()
+
+    region_result = {
+        "operation": operation,
+        "ocr_blocks": blocks,
+        "translations": translations,
+        "source_language": source_lang,
+        "target_language": target_lang if operation in ("translate", "ocr_translate") else None,
+    }
+    if as_action_result:
+        emit(
+            {
+                "type": "action_result",
+                "schema_version": SCHEMA_VERSION,
+                "job_id": job_id,
+                "result": {
+                    "notice": {
+                        "message": f"Fixture completed ({operation})",
+                        "tone": "success",
+                    },
+                    "region_result": region_result,
+                },
+            }
+        )
+    else:
+        emit(
+            {
+                "type": "result",
+                "schema_version": SCHEMA_VERSION,
+                "job_id": job_id,
+                "result": region_result,
+            }
+        )
+
+
+def handle_run(msg: dict) -> None:
+    params = msg.get("params") or {}
+    op = resolve_operation(params.get("mode"), msg.get("operation"))
+    execute_region_pipeline(
+        msg.get("job_id", "unknown"),
+        op,
+        msg.get("geometry"),
+        params,
+        as_action_result=False,
+    )
+
+
+def handle_invoke_action(msg: dict) -> None:
+    params = msg.get("params") or {}
+    ctx = msg.get("context") or {}
+    op = resolve_operation(params.get("mode"), ctx.get("operation"))
+    execute_region_pipeline(
+        msg.get("job_id", "unknown"),
+        op,
+        ctx.get("geometry"),
+        params,
+        as_action_result=True,
+    )
+
+
+def main() -> int:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError as exc:
+            emit(
+                {
+                    "type": "error",
+                    "schema_version": SCHEMA_VERSION,
+                    "job_id": "unknown",
+                    "code": "malformed_request",
+                    "message": str(exc),
+                }
+            )
+            continue
+
+        kind = msg.get("type")
+        if kind == "invoke_action":
+            handle_invoke_action(msg)
+        elif kind == "run":
+            handle_run(msg)
+        elif kind == "cancel":
+            emit(
+                {
+                    "type": "error",
+                    "schema_version": SCHEMA_VERSION,
+                    "job_id": msg.get("job_id", "unknown"),
+                    "code": "cancelled",
+                    "message": "Cancelled by host",
+                }
+            )
+        else:
+            emit(
+                {
+                    "type": "error",
+                    "schema_version": SCHEMA_VERSION,
+                    "job_id": msg.get("job_id", "unknown"),
+                    "code": "unknown_request",
+                    "message": f"Unknown request type: {kind!r}",
+                }
+            )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

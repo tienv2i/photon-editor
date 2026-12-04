@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Photon Editor v2 (Dev)
+GenericName=Image Editor
+Exec=@BINDIR@/photon-editor-v2-dev
+TryExec=@BINDIR@/photon-editor-v2-dev
+Icon=io.github.tienv2i.Photon.EditorV2.Dev
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+StartupWMClass=io.github.tienv2i.Photon.EditorV2.Dev
+StartupNotify=true
